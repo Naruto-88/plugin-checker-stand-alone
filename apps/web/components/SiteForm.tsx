@@ -145,7 +145,15 @@ export default function SiteForm({ initial, onDone }: { initial?: Partial<z.infe
         <Button variant="outline" type="button" onClick={async () => {
           const d = getValues() as any
           const p = test.mutateAsync({ url: d.url, authType: d.authType, username: d.username, credential: d.credential })
-          toast.promise(p, { loading: 'Testing connection...', success: (r)=> r.ok ? `OK - ${r.plugins} plugins` : `Failed - ${r.error}`, error: 'Failed' })
+            .then((r: any) => {
+              if (!r?.ok) throw new Error(r?.error || 'Request failed')
+              return r
+            })
+          toast.promise(p, {
+            loading: 'Testing connection...',
+            success: (r: any) => r?.dev ? 'Dev mode: simulated success' : `OK - ${r.plugins} plugins`,
+            error: (e) => `Failed - ${e?.message || 'Request failed'}`,
+          })
         }}>Test Connection</Button>
         {test.isPending && <span className="text-sm text-zinc-500">Testing...</span>}
       </div>

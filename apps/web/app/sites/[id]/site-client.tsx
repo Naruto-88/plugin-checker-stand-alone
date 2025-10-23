@@ -26,6 +26,12 @@ export default function SiteDetailClient({ siteId, initialName, initialUrl }: { 
   const trigger = trpc.checks.trigger.useMutation()
   const [pluginSort, setPluginSort] = useState<'none'|'updatesFirst'|'uptodateFirst'>('none')
   const pluginUpdatesCount = (latest?.plugins?.filter((p: any) => p.updateAvailable).length) ?? 0
+  // Active: true WordPress activation status when available; fallback to "needs update" heuristic
+  const [showActive, setShowActive] = useState(true)
+  const [showInactive, setShowInactive] = useState(false)
+  const allPlugins = (latest?.plugins || []) as any[]
+  const activeCount = allPlugins.filter(p => (p.active ?? !!p.updateAvailable)).length
+  const inactiveCount = allPlugins.length - activeCount
   const [confirmingUpdate, setConfirmingUpdate] = useState<null | { target: 'core' | 'all' | { plugin: string } | { plugins: string[] } }>(null)
   const [updatingCore, setUpdatingCore] = useState(false)
   const [updatingAll, setUpdatingAll] = useState(false)
@@ -156,6 +162,22 @@ export default function SiteDetailClient({ siteId, initialName, initialUrl }: { 
                     return all ? 'Select none' : 'Select all updates'
                   })()}
                 </button>
+                <button
+                  type="button"
+                  className={`rounded border px-2 py-0.5 text-xs ${showActive ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900' : ''}`}
+                  title="Toggle active plugins (need update)"
+                  onClick={() => setShowActive(v => !v)}
+                >
+                  Active plugins <span className="ml-1 text-[10px] rounded-full bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.5">{activeCount}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`rounded border px-2 py-0.5 text-xs ${showInactive ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900' : ''}`}
+                  title="Toggle inactive plugins (up-to-date)"
+                  onClick={() => setShowInactive(v => !v)}
+                >
+                  Inactive plugins <span className="ml-1 text-[10px] rounded-full bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.5">{inactiveCount}</span>
+                </button>
                 <div className="ml-auto">
                   <span className="text-[10px] rounded-full bg-zinc-200 dark:bg-zinc-800 px-2 py-0.5">{selectedCount}</span>
                 </div>
@@ -190,7 +212,16 @@ export default function SiteDetailClient({ siteId, initialName, initialUrl }: { 
                     </button>
                   </div>
                 </div>
-                {(latest?.plugins ? [...latest.plugins] : []).sort((a:any,b:any)=>{
+                {(latest?.plugins ? [...latest.plugins] : [])
+                  .filter((p:any) => {
+                    const isActive = (p.active !== undefined) ? !!p.active : !!p.updateAvailable
+                    if (showActive && !showInactive) return isActive
+                    if (!showActive && showInactive) return !isActive
+                    if (showActive && showInactive) return true
+                    // if both off, show all to avoid empty view
+                    return true
+                  })
+                  .sort((a:any,b:any)=>{
                   if (pluginSort==='none') return 0
                   const aHas = !!(a.security || a.updateAvailable)
                   const bHas = !!(b.security || b.updateAvailable)

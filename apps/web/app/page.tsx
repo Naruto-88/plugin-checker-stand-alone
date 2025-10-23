@@ -18,25 +18,25 @@ export default function HomePage() {
         <div className="grid md:grid-cols-4 gap-6">
           <PlanCard title="Free" price="$0" ctaHref="/register?plan=free" features={[
             'Up to 3 sites',
-            '50 checks/day',
+            '2 checks/day',
             '14-day history',
-            '2 seats'
+            '1 seat'
           ]} />
           <PlanCard title="Starter" priceHtml={<span><span className="line-through text-zinc-400 mr-1">$19</span><span className="font-bold">$5</span><span>/mo</span><span className="ml-2 text-xs bg-amber-100 text-amber-900 px-2 py-0.5 rounded whitespace-nowrap inline-block">Limited-time</span></span>} ctaHref="/register?plan=starter" features={[
             'Up to 10 sites',
-            '500 checks/day',
+            '10 checks/day',
             '90-day history',
-            '5 seats'
+            '2 seats'
           ]} />
           <PlanCard title="Pro" priceHtml={<span><span className="line-through text-zinc-400 mr-1">$79</span><span className="font-bold">$25</span><span>/mo</span><span className="ml-2 text-xs bg-amber-100 text-amber-900 px-2 py-0.5 rounded whitespace-nowrap inline-block">Limited-time</span></span>} ctaHref="/register?plan=pro" highlighted features={[
             'Up to 50 sites',
-            '2,000 checks/day',
+            '30 checks/day',
             '180-day history',
             '15 seats'
           ]} />
           <PlanCard title="Enterprise" priceHtml={<span><span className="line-through text-zinc-400 mr-1">$199</span><span className="font-bold">$79</span><span>/mo</span><span className="ml-2 text-xs bg-amber-100 text-amber-900 px-2 py-0.5 rounded whitespace-nowrap inline-block">Limited-time</span></span>} ctaHref="/register?plan=enterprise" features={[
             'Unlimited sites',
-            '10,000 checks/day',
+            'Unlimited checks/day',
             '1-year history',
             'SSO & custom SLA'
           ]} />

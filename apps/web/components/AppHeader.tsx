@@ -9,12 +9,12 @@ import { trpc } from '@/lib/trpc'
 
 export default function AppHeader() {
   const pathname = usePathname()
-  const { data } = useSession()
-
-  const userEmail = data?.user?.email as string | undefined
-  const { data: me } = trpc.accounts.me.useQuery(undefined, { enabled: !!userEmail })
-  const { data: roleInfo } = trpc.accounts.membership.me.useQuery(undefined, { enabled: !!userEmail })
-  const { data: imp } = trpc.accounts.impersonation.status.useQuery(undefined, { enabled: !!userEmail })
+  const { data, status } = useSession()
+  const isAuthed = status === 'authenticated'
+  const userEmail = isAuthed ? (data?.user?.email as string | undefined) : undefined
+  const { data: me } = trpc.accounts.me.useQuery(undefined, { enabled: isAuthed })
+  const { data: roleInfo } = trpc.accounts.membership.me.useQuery(undefined, { enabled: isAuthed })
+  const { data: imp } = trpc.accounts.impersonation.status.useQuery(undefined, { enabled: isAuthed })
 
   return (
     <div className="sticky top-0 z-40 bg-white/80 dark:bg-zinc-950/80 backdrop-blur border-b border-zinc-200 dark:border-zinc-800">
@@ -35,23 +35,25 @@ export default function AppHeader() {
           )}
         </nav>
         <div className="ml-auto flex items-center gap-3">
-          {userEmail && (
-            <span className="hidden sm:inline text-xs text-zinc-600 dark:text-zinc-300">
-              {userEmail}
-            </span>
+          {isAuthed ? (
+            <>
+              {userEmail && (
+                <span className="hidden sm:inline text-xs text-zinc-600 dark:text-zinc-300">{userEmail}</span>
+              )}
+              <TrialBadge />
+              <Button
+                variant="outline"
+                className="text-xs md:text-sm inline-flex items-center gap-2"
+                onClick={() => signOut({ callbackUrl: '/login' })}
+                title="Sign out"
+              >
+                <LogOut className="h-4 w-4" />
+                Logout
+              </Button>
+            </>
+          ) : (
+            <Link href="/login" className="text-xs md:text-sm underline">Login</Link>
           )}
-          {/* Trial countdown */}
-          {/* This component is client-side; fetch minimal account data via TRPC in header provider */}
-          <TrialBadge />
-          <Button
-            variant="outline"
-            className="text-xs md:text-sm inline-flex items-center gap-2"
-            onClick={() => signOut({ callbackUrl: '/login' })}
-            title="Sign out"
-          >
-            <LogOut className="h-4 w-4" />
-            Logout
-          </Button>
         </div>
       </div>
       {imp?.active && (

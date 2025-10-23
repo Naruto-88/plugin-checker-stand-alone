@@ -26,6 +26,7 @@ export default function AccountsAdminPage() {
       <p className="text-sm text-gray-600">Manage client accounts: set plan, edit usage limits, seats, and impersonate to view the app as that client.</p>
       <div className="flex gap-2">
         <button className="border rounded px-3 py-1" onClick={stopImpersonate}>Stop Impersonating</button>
+        <ApplyDefaultsButton />
       </div>
       <div className="space-y-4">
         {accounts?.map((a) => (
@@ -103,6 +104,31 @@ function AccountRow({ acc, onSave, onApplyPlan, onImpersonate, onDelete }: { acc
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+function ApplyDefaultsButton() {
+  const [loading, setLoading] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  return (
+    <>
+      <button
+        className="border rounded px-3 py-1"
+        disabled={loading}
+        onClick={async ()=> {
+          setMsg(null); setLoading(true)
+          try {
+            const res = await fetch('/api/admin/plans/apply-defaults', { method: 'POST' })
+            const j = await res.json()
+            if (!res.ok) throw new Error(j?.error || 'Failed')
+            setMsg(`Applied defaults to ${j.updated} account(s).`)
+          } catch (e: any) {
+            setMsg(e?.message || 'Failed to apply')
+          } finally { setLoading(false) }
+        }}
+      >{loading ? 'Applying…' : 'Apply Plan Defaults to All Accounts'}</button>
+      {msg && <span className="text-xs text-gray-600">{msg}</span>}
+    </>
   )
 }
 

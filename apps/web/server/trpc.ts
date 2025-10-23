@@ -76,8 +76,19 @@ async function refreshStatusForSite(site: any) {
     if (process.env.DEV_FAKE_WP === 'true') {
       const check = await prisma.check.create({ data: { siteId: site.id, ok: true, startedAt: new Date(), finishedAt: new Date() } })
       await prisma.coreStatus.create({ data: { checkId: check.id, currentVersion: '6.6.2', latestVersion: '6.7.0', updateAvailable: true, security: false } })
-      await prisma.pluginStatus.create({ data: { checkId: check.id, slug: 'hello-dolly', name: 'Hello Dolly', currentVersion: '1.7.2', latestVersion: '1.7.3', updateAvailable: true, security: false, hasChangelog: false, changelogUrl: null } })
-      await prisma.site.update({ where: { id: site.id }, data: { lastCheckedAt: new Date(), status: 'ok', hasAnyUpdate: true, hasSecurityUpdate: false, hasChangelog: true } })
+      const fakePlugins = [
+        { slug: 'hello-dolly',     name: 'Hello Dolly',          currentVersion: '1.7.2', latestVersion: '1.7.3', updateAvailable: true,  security: false, hasChangelog: false, changelogUrl: null,                                          active: true  },
+        { slug: 'akismet',         name: 'Akismet Anti-Spam',    currentVersion: '5.3',   latestVersion: '5.4',   updateAvailable: true,  security: false, hasChangelog: true,  changelogUrl: 'https://wordpress.org/plugins/akismet/#developers', active: true  },
+        { slug: 'wordpress-seo',   name: 'Yoast SEO',            currentVersion: '22.1',  latestVersion: '22.1',  updateAvailable: false, security: false, hasChangelog: false, changelogUrl: null,                                          active: true  },
+        { slug: 'classic-editor',  name: 'Classic Editor',       currentVersion: '1.6.5', latestVersion: '1.6.6', updateAvailable: true,  security: false, hasChangelog: true,  changelogUrl: 'https://wordpress.org/plugins/classic-editor/#developers', active: false },
+        { slug: 'woocommerce',     name: 'WooCommerce',          currentVersion: '9.1.0', latestVersion: '9.2.0', updateAvailable: true,  security: true,  hasChangelog: true,  changelogUrl: 'https://wordpress.org/plugins/woocommerce/#developers', active: true  },
+        { slug: 'contact-form-7',  name: 'Contact Form 7',       currentVersion: '5.9.1', latestVersion: '5.9.1', updateAvailable: false, security: false, hasChangelog: false, changelogUrl: null,                                          active: false }
+      ]
+      await prisma.$transaction(fakePlugins.map(p => prisma.pluginStatus.create({ data: { checkId: check.id, ...p } })))
+      const hasAnyUpdate = true
+      const hasSecurityUpdate = fakePlugins.some(p => p.security)
+      const hasChangelog = fakePlugins.some(p => p.hasChangelog)
+      await prisma.site.update({ where: { id: site.id }, data: { lastCheckedAt: new Date(), status: 'ok', hasAnyUpdate, hasSecurityUpdate, hasChangelog } })
       return
     }
     let headers: Record<string,string> = {}
@@ -110,6 +121,7 @@ async function refreshStatusForSite(site: any) {
         security: p.security,
         hasChangelog: !!p.hasChangelog,
         changelogUrl: p.changelogUrl || null,
+        active: (p as any).active ?? true,
       }
     })))
 
@@ -640,7 +652,7 @@ export const appRouter = router({
     })).mutation(async ({ input, ctx }) => {
       await ensureAccountManager(ctx)
       if (process.env.DEV_FAKE_WP === 'true') {
-        return { ok: true, core: { currentVersion: '6.6.2', latestVersion: '6.7.0', updateAvailable: true, security: false }, plugins: 1 }
+        return { ok: true, core: { currentVersion: '6.6.2', latestVersion: '6.7.0', updateAvailable: true, security: false }, plugins: 6, dev: true }
       }
       let { username, credential } = input
       if (!credential) {
@@ -790,6 +802,13 @@ export const appRouter = router({
       const acc = await prisma.account.findUnique({ where: { id: ctx.accountId! } })
       if (acc?.plan === 'trial' && acc.trialEndsAt && acc.trialEndsAt < new Date()) throw new Error('TRIAL_EXPIRED')
       if (!site?.url || !site.webhookSecretEnc) throw new Error('NOT_FOUND')
+
+      // In dev/standalone mode, short-circuit with a success to avoid external network fetches
+      if (process.env.DEV_FAKE_WP === 'true') {
+        await prisma.logEntry.create({ data: { siteId: site.id, level: 'info', message: 'Tested update permissions (dev fake)', payload: { action: 'test', response: { ok: true } } as any } })
+        return { ok: true, response: { ok: true } }
+      }
+
       const secret = await decrypt(site.webhookSecretEnc)
       const body = JSON.stringify({})
       const sig = hmacSHA256Base64(secret, body)
@@ -800,7 +819,7 @@ export const appRouter = router({
         const cred = await decrypt((site as any).appPasswordEnc)
         headers['authorization'] = 'Basic ' + Buffer.from(`${(site as any).username}:${cred}`).toString('base64')
       }
-      const res = await fetch(url, { method: 'POST', headers, body })
+      const res = await fetch(url, { method: 'POST', headers, body, cache: 'no-store', next: { revalidate: 0 } as any })
       if (!res.ok) {
         let detail = ''
         try { detail = await res.text() } catch {}

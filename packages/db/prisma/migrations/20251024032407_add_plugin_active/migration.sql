@@ -1,0 +1,1 @@
+-- Add active column to PluginStatus\nALTER TABLE PluginStatus ADD COLUMN ctive BOOLEAN NOT NULL DEFAULT true;\n

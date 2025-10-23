@@ -145,6 +145,7 @@ model PluginStatus {
   security        Boolean
   hasChangelog    Boolean
   changelogUrl    String?
+  active          Boolean @default(true)
 
   @@index([checkId])
   @@index([slug])

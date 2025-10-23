@@ -15,7 +15,17 @@ async function main() {
   // Ensure account and membership
   let account = await prisma.account.findFirst({ where: { members: { some: { userId: user.id } } } })
   if (!account) {
-    account = await prisma.account.create({ data: { name: 'Demo Account', plan: 'starter' } })
+    // Starter plan defaults per current pricing (10 checks/day, 2 seats)
+    account = await prisma.account.create({
+      data: {
+        name: 'Demo Account',
+        plan: 'starter' as any,
+        maxSites: 10,
+        checksPerDay: 10,
+        retentionDays: 90,
+        seatsMax: 2,
+      }
+    })
     await prisma.membership.create({ data: { accountId: account.id, userId: user.id, role: 'owner' } })
   }
 

@@ -22,6 +22,8 @@ export interface WpPluginStatus {
   security: boolean
   hasChangelog: boolean
   changelogUrl?: string
+  // Whether plugin is active in WordPress (true) or inactive/disabled (false)
+  active?: boolean
 }
 
 export interface WpCoreStatus {

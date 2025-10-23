@@ -17,7 +17,7 @@ export default async function PricingPage() {
             price="$0"
             cta={loggedIn ? 'Use Free' : 'Get Started'}
             href={loggedIn ? '/sites' : '/register?plan=free'}
-            features={['Up to 3 sites', '50 checks/day', '14-day history', '2 seats']}
+            features={['Up to 3 sites', '2 checks/day', '14-day history', '1 seat']}
           />
           <Plan
             title="Starter"
@@ -31,7 +31,7 @@ export default async function PricingPage() {
             }
             cta={loggedIn ? 'Subscribe Now' : 'Start Trial'}
             href={loggedIn ? '/settings/billing?select=starter&autocheckout=1' : '/register?plan=starter'}
-            features={['Up to 10 sites', '500 checks/day', '90-day history', '5 seats']}
+            features={['Up to 10 sites', '10 checks/day', '90-day history', '2 seats']}
             highlight
           />
           <Plan
@@ -46,7 +46,7 @@ export default async function PricingPage() {
             }
             cta={loggedIn ? 'Subscribe Now' : 'Start Trial'}
             href={loggedIn ? '/settings/billing?select=pro&autocheckout=1' : '/register?plan=pro'}
-            features={['Up to 50 sites', '2,000 checks/day', '180-day history', '15 seats']}
+            features={['Up to 50 sites', '30 checks/day', '180-day history', '15 seats']}
           />
           <Plan
             title="Enterprise"
@@ -60,7 +60,7 @@ export default async function PricingPage() {
             }
             cta={loggedIn ? 'Subscribe Now' : 'Start Trial'}
             href={loggedIn ? '/settings/billing?select=enterprise&autocheckout=1' : '/register?plan=enterprise'}
-            features={['Unlimited sites', '10,000 checks/day', '1-year history', 'SSO & SLA']}
+            features={['Unlimited sites', 'Unlimited checks/day', '1-year history', 'SSO & SLA']}
           />
         </div>
       </section>
@@ -81,9 +81,9 @@ export default async function PricingPage() {
             <tbody>
               {[
                 ['Sites', '3', '10', '50', 'Unlimited'],
-                ['Checks/day', '50', '500', '2,000', '10,000'],
+                ['Checks/day', '2', '10', '30', 'Unlimited'],
                 ['History', '14 days', '90 days', '180 days', '365 days'],
-                ['Seats', '2', '5', '15', '100'],
+                ['Seats', '1', '2', '15', '100'],
                 ['Support', 'Community', 'Standard', 'Priority', 'Dedicated'],
               ].map((row) => (
                 <tr key={row[0]}>

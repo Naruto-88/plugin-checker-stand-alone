@@ -14,4 +14,6 @@ test-results
 /.DS_Store
 **/.DS_Store
 *.log
-
+web_build.zip
+web_build_full.zip
+web_public.zip

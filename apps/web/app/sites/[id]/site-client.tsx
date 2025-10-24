@@ -30,8 +30,13 @@ export default function SiteDetailClient({ siteId, initialName, initialUrl }: { 
   const [showActive, setShowActive] = useState(true)
   const [showInactive, setShowInactive] = useState(false)
   const allPlugins = (latest?.plugins || []) as any[]
-  const activeCount = allPlugins.filter(p => (p.active ?? !!p.updateAvailable)).length
-  const inactiveCount = allPlugins.length - activeCount
+  const hasActivation = allPlugins.some(p => p.active !== undefined)
+  const activeCount = hasActivation
+    ? allPlugins.filter(p => p.active === true).length
+    : allPlugins.length
+  const inactiveCount = hasActivation
+    ? allPlugins.filter(p => p.active === false).length
+    : 0
   const [confirmingUpdate, setConfirmingUpdate] = useState<null | { target: 'core' | 'all' | { plugin: string } | { plugins: string[] } }>(null)
   const [updatingCore, setUpdatingCore] = useState(false)
   const [updatingAll, setUpdatingAll] = useState(false)
@@ -40,6 +45,7 @@ export default function SiteDetailClient({ siteId, initialName, initialUrl }: { 
   const updateCore = trpc.updates?.updateCore?.useMutation ? trpc.updates.updateCore.useMutation() : ({} as any)
   const updatePlugin = trpc.updates?.updatePlugin?.useMutation ? trpc.updates.updatePlugin.useMutation() : ({} as any)
   const updateAll = trpc.updates?.updateAll?.useMutation ? trpc.updates.updateAll.useMutation() : ({} as any)
+  const updateMany = (trpc as any)?.updates?.updateMany?.useMutation ? (trpc as any).updates.updateMany.useMutation() : ({} as any)
   const testPerms = trpc.updates?.testPermissions?.useMutation ? trpc.updates.testPermissions.useMutation() : ({} as any)
   const [testing, setTesting] = useState(false)
   const [testOpen, setTestOpen] = useState(false)
@@ -164,19 +170,36 @@ export default function SiteDetailClient({ siteId, initialName, initialUrl }: { 
                 </button>
                 <button
                   type="button"
-                  className={`rounded border px-2 py-0.5 text-xs ${showActive ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900' : ''}`}
-                  title="Toggle active plugins (need update)"
-                  onClick={() => setShowActive(v => !v)}
+                  className={`rounded border px-2 py-0.5 text-xs ${showActive ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900' : ''} ${!hasActivation ? 'opacity-60 cursor-not-allowed' : ''}`}
+                  title={hasActivation ? 'Toggle active plugins' : 'Activation status not reported by the site'}
+                  aria-pressed={showActive}
+                  disabled={!hasActivation}
+                  onClick={() => setShowActive(v => { const next = !v; if (next) setShowInactive(false); return next })}
                 >
-                  Active plugins <span className="ml-1 text-[10px] rounded-full bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.5">{activeCount}</span>
+                  Active plugins <span className={`ml-1 text-[10px] rounded-full px-1.5 py-0.5 ${showActive ? 'bg-white/40 text-white' : 'bg-zinc-700 text-white dark:bg-zinc-300 dark:text-zinc-900'} font-semibold`}>{activeCount}</span>
                 </button>
                 <button
                   type="button"
-                  className={`rounded border px-2 py-0.5 text-xs ${showInactive ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900' : ''}`}
-                  title="Toggle inactive plugins (up-to-date)"
-                  onClick={() => setShowInactive(v => !v)}
+                  className={`rounded border px-2 py-0.5 text-xs ${showInactive ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900' : ''} ${!hasActivation ? 'opacity-60 cursor-not-allowed' : ''}`}
+                  title={hasActivation ? 'Toggle inactive plugins' : 'Activation status not reported by the site'}
+                  aria-pressed={showInactive}
+                  disabled={!hasActivation}
+                  onClick={() => setShowInactive(v => { const next = !v; if (next) setShowActive(false); return next })}
                 >
-                  Inactive plugins <span className="ml-1 text-[10px] rounded-full bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.5">{inactiveCount}</span>
+                  Inactive plugins <span className={`ml-1 text-[10px] rounded-full px-1.5 py-0.5 ${showInactive ? 'bg-white/40 text-white' : 'bg-zinc-700 text-white dark:bg-zinc-300 dark:text-zinc-900'} font-semibold`}>{inactiveCount}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`rounded border px-2 py-0.5 text-xs ${selectedCount>0 ? 'border-emerald-400 text-emerald-800 dark:text-emerald-300' : 'opacity-60 cursor-not-allowed'}`}
+                  title={selectedCount>0 ? 'Update all selected plugins' : 'Select one or more plugins to enable'}
+                  disabled={selectedCount===0}
+                  onClick={() => {
+                    const slugs = Array.from(selected)
+                    if (slugs.length === 0) return
+                    setConfirmingUpdate({ target: { plugins: slugs } })
+                  }}
+                >
+                  Update selected
                 </button>
                 <div className="ml-auto">
                   <span className="text-[10px] rounded-full bg-zinc-200 dark:bg-zinc-800 px-2 py-0.5">{selectedCount}</span>
@@ -214,7 +237,7 @@ export default function SiteDetailClient({ siteId, initialName, initialUrl }: { 
                 </div>
                 {(latest?.plugins ? [...latest.plugins] : [])
                   .filter((p:any) => {
-                    const isActive = (p.active !== undefined) ? !!p.active : !!p.updateAvailable
+                    const isActive = hasActivation ? (p.active === true) : true
                     if (showActive && !showInactive) return isActive
                     if (!showActive && showInactive) return !isActive
                     if (showActive && showInactive) return true
@@ -369,21 +392,25 @@ export default function SiteDetailClient({ siteId, initialName, initialUrl }: { 
                   const slugs: string[] = (target as any).plugins
                   if (!slugs.length) return
                   setUpdatingBatch(true)
-                  let done = 0
-                  for (const slug of slugs) {
-                    setUpdatingPlugin(slug)
-                    try {
-                      await (updatePlugin?.mutateAsync ? updatePlugin.mutateAsync({ siteId, slug }) : Promise.resolve())
-                      done++
-                      toast.message(`Updated ${done}/${slugs.length}: ${slug}`)
-                    } catch (e) {
-                      toast.error(`Failed ${slug}: ${(e as any)?.message || 'error'}`)
+                  try {
+                    // Prefer batch endpoint when available
+                    const m = (updateMany as any)
+                    if (m && typeof m.mutateAsync === 'function') {
+                      await m.mutateAsync({ siteId, slugs })
+                    } else if (typeof (updateAll as any)?.mutateAsync === 'function' && slugs.length === (latest?.plugins?.filter((p:any)=>p.updateAvailable).length || 0)) {
+                      // If all updatable plugins are selected, you can use updateAll for speed
+                      await (updateAll as any).mutateAsync({ siteId })
+                    } else {
+                      // Fallback sequential
+                      for (const slug of slugs) { await updatePlugin.mutateAsync({ siteId, slug }) }
                     }
+                    toast.success(`Updated ${slugs.length} plugin(s)`)                    
+                  } finally {
+                    setUpdatingPlugin(null)
+                    setUpdatingBatch(false)
+                    setSelected(new Set())
+                    await triggerAndPoll()
                   }
-                  setUpdatingPlugin(null)
-                  setUpdatingBatch(false)
-                  setSelected(new Set())
-                  await triggerAndPoll()
                 } else if (target && typeof target === 'object') {
                   const slug = (target as any).plugin
                   setUpdatingPlugin(slug)

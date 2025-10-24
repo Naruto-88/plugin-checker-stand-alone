@@ -34,6 +34,12 @@ add_action('rest_api_init', function () {
             'slug' => [ 'required' => true, 'type' => 'string' ],
         ]
     ]);
+    // Batch update selected plugins
+    register_rest_route('ns-monitor/v1', '/update/many', [
+        'methods' => 'POST',
+        'permission_callback' => 'nsm_verify_hmac_or_auth',
+        'callback' => 'nsm_update_many_handler'
+    ]);
     register_rest_route('ns-monitor/v1', '/update/all', [
         'methods' => 'POST',
         'permission_callback' => 'nsm_verify_hmac_or_auth',
@@ -67,6 +73,11 @@ function nsm_status_handler(WP_REST_Request $request) {
 
     require_once ABSPATH . 'wp-admin/includes/plugin.php';
 
+    // Ensure transients are fresh before reading
+    require_once ABSPATH . 'wp-admin/includes/update.php';
+    wp_version_check();
+    wp_update_plugins();
+
     $core_update = get_site_transient('update_core');
     $plugins_update = get_site_transient('update_plugins');
     $plugins = get_plugins();
@@ -95,6 +106,8 @@ function nsm_status_handler(WP_REST_Request $request) {
         $security = false;
         $hasChangelog = false;
         $changelogUrl = '';
+        // Determine active/inactive state (requires plugin.php)
+        $isActive = function_exists('is_plugin_active') ? is_plugin_active($file) : false;
         if (!empty($plugins_update->response[$file])) {
             $upd = $plugins_update->response[$file];
             $latest = $upd->new_version ?? $current;
@@ -110,7 +123,8 @@ function nsm_status_handler(WP_REST_Request $request) {
             'updateAvailable' => (bool)$update,
             'security' => (bool)$security,
             'hasChangelog' => (bool)$hasChangelog,
-            'changelogUrl' => esc_url_raw($changelogUrl)
+            'changelogUrl' => esc_url_raw($changelogUrl),
+            'active' => (bool)$isActive,
         ];
     }
 
@@ -218,6 +232,52 @@ function nsm_update_plugin_handler(WP_REST_Request $request) {
         'result' => $result,
         'log' => $log,
     ], 200);
+}
+
+function nsm_update_many_handler(WP_REST_Request $request) {
+    if (!(nsm_verify_hmac($request) || current_user_can('update_plugins'))) return new WP_Error('forbidden', 'Forbidden', ['status' => 403]);
+    require_once ABSPATH . 'wp-admin/includes/update.php';
+    require_once ABSPATH . 'wp-admin/includes/plugin.php';
+    require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+    wp_update_plugins();
+
+    $body = json_decode($request->get_body(), true);
+    $slugs = isset($body['slugs']) && is_array($body['slugs']) ? array_map('sanitize_text_field', $body['slugs']) : [];
+    if (empty($slugs)) return new WP_Error('bad_request', 'Missing slugs', ['status' => 400]);
+
+    $plugins_update = get_site_transient('update_plugins');
+    $plugins = get_plugins();
+
+    // Resolve slug -> plugin file map
+    $resolve_file = function($slug) use ($plugins_update, $plugins) {
+        if (!empty($plugins_update->response) && is_array($plugins_update->response)) {
+            foreach ($plugins_update->response as $plugin_file => $upd) {
+                if (dirname($plugin_file) === $slug || $plugin_file === $slug) return $plugin_file;
+            }
+        }
+        foreach ($plugins as $plugin_file => $data) {
+            $basename = dirname($plugin_file);
+            if ($basename === $slug || $plugin_file === $slug) return $plugin_file;
+        }
+        return null;
+    };
+
+    $updated = 0; $results = [];
+    foreach ($slugs as $slug) {
+        $file = $resolve_file($slug);
+        if (!$file) { $results[$slug] = ['ok' => false, 'error' => 'not_found']; continue; }
+        $skin = new Automatic_Upgrader_Skin();
+        $upgrader = new Plugin_Upgrader($skin);
+        ob_start();
+        $result = $upgrader->upgrade($file);
+        $log = ob_get_clean();
+        if (!is_wp_error($result)) { $updated++; $results[$slug] = ['ok' => true, 'file' => $file]; }
+        else { $results[$slug] = ['ok' => false, 'error' => $result->get_error_message()]; }
+    }
+    if (function_exists('wp_clean_plugins_cache')) wp_clean_plugins_cache(true);
+    wp_update_plugins();
+
+    return new WP_REST_Response(['ok' => true, 'updated' => $updated, 'results' => $results], 200);
 }
 
 function nsm_update_all_handler(WP_REST_Request $request) {

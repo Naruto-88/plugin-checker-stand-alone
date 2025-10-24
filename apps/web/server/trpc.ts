@@ -770,6 +770,32 @@ export const appRouter = router({
       await refreshStatusForSite(site)
       return { ok: true, response: data }
     }),
+    updateMany: protectedProcedure.input(z.object({ siteId: z.string(), slugs: z.array(z.string()).min(1).max(100) })).mutation(async ({ input, ctx }) => {
+      const site = await prisma.site.findFirst({ where: { id: input.siteId, accountId: ctx.accountId! } })
+      if (!site?.url || !site.webhookSecretEnc) throw new Error('NOT_FOUND')
+      const acc = await prisma.account.findUnique({ where: { id: ctx.accountId! } })
+      if (acc?.plan === 'trial' && acc.trialEndsAt && acc.trialEndsAt < new Date()) throw new Error('TRIAL_EXPIRED')
+      if (process.env.DEV_FAKE_WP === 'true') {
+        await refreshStatusForSite(site)
+        return { ok: true, response: { updated: input.slugs.length } }
+      }
+      const secret = await decrypt(site.webhookSecretEnc)
+      const body = JSON.stringify({ slugs: input.slugs })
+      const sig = hmacSHA256Base64(secret, body)
+      const url = new URL('/wp-json/ns-monitor/v1/update/many', site.url).toString()
+      const headers: Record<string,string> = { 'content-type': 'application/json', 'x-nsm-signature': sig, accept: 'application/json' }
+      const res = await fetch(url, { method: 'POST', headers, body })
+      if (!res.ok) {
+        let detail = ''
+        try { detail = await res.text() } catch {}
+        throw new Error(`WP update-many failed (${res.status}): ${detail?.slice(0,200)}`)
+      }
+      let data: any = null
+      try { data = await res.json() } catch {}
+      await prisma.logEntry.create({ data: { siteId: site.id, level: 'info', message: `Triggered batch plugin update`, payload: { action: 'plugins', slugs: input.slugs, response: data } as any } })
+      await refreshStatusForSite(site)
+      return { ok: true, response: data }
+    }),
     updatePlugin: protectedProcedure.input(z.object({ siteId: z.string(), slug: z.string() })).mutation(async ({ input, ctx }) => {
       const site = await prisma.site.findFirst({ where: { id: input.siteId, accountId: ctx.accountId! } })
       const acc = await prisma.account.findUnique({ where: { id: ctx.accountId! } })
